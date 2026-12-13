@@ -1,0 +1,60 @@
+name: Build APKShield Native Shield (4 ABI)
+​on:
+push:
+workflow_dispatch:
+​jobs:
+build-4abi:
+runs-on: ubuntu-latest
+​steps:
+- name: Checkout source
+uses: actions/checkout@v4
+​- name: Locate Android NDK Toolchain
+id: ndk
+run: |
+NDK_DIR="{ANDROID_NDK_LATEST_HOME:-{ANDROID_NDK_HOME:-}}"
+if [ -z "$NDK_DIR" ] \vert{}\vert{} [ ! -d "NDK_DIR" ]; then
+NDK_DIR=(ls -d /usr/local/lib/android/sdk/ndk/* 2>/dev/null | sort -V | tail -n 1)
+fi
+if [ -z "$NDK_DIR" ] \vert{}\vert{} [ ! -d "$NDK_DIR" ]; then
+echo "Android NDK tidak ditemukan di runner!"
+exit 1
+fi
+TOOLCHAIN="$NDK_DIR/toolchains/llvm/prebuilt/linux-x86_64/bin"
+echo "NDK ditemukan: $NDK_DIR"
+echo "TOOLCHAIN=$TOOLCHAIN" >> "$GITHUB_OUTPUT"
+​- name: Compile libshield.so for 4 ABIs (16KB Page Size Ready)
+env:
+TOOLCHAIN: ${{ steps.ndk.outputs.TOOLCHAIN }}
+run: |
+set -e
+mkdir -p out/native/arm64-v8a out/native/armeabi-v7a out/native/x86_64 out/native/x86
+​COMMON_FLAGS="-std=c++17 -shared -fPIC -O2 -fvisibility=hidden -fno-exceptions -fno-rtti -ffunction-sections -fdata-sections -Wl,--gc-sections -s -llog"
+​echo "=== Building arm64-v8a (16KB aligned) ==="
+"$TOOLCHAIN/aarch64-linux-android21-clang++" shield_native.cpp 
+$COMMON_FLAGS -Wl,-z,max-page-size=16384 -Wl,-z,common-page-size=16384 
+-o out/native/arm64-v8a/libshield.so
+​echo "=== Building armeabi-v7a ==="
+"$TOOLCHAIN/armv7a-linux-androideabi21-clang++" shield_native.cpp 
+$COMMON_FLAGS 
+-o out/native/armeabi-v7a/libshield.so
+​echo "=== Building x86_64 (16KB aligned) ==="
+"$TOOLCHAIN/x86_64-linux-android21-clang++" shield_native.cpp 
+$COMMON_FLAGS -Wl,-z,max-page-size=16384 -Wl,-z,common-page-size=16384 
+-o out/native/x86_64/libshield.so
+​echo "=== Building x86 ==="
+"$TOOLCHAIN/i686-linux-android21-clang++" shield_native.cpp 
+$COMMON_FLAGS 
+-o out/native/x86/libshield.so
+​- name: Verify Size & 16KB Page Size Alignment
+run: |
+ls -lh out/native//.so
+echo "--- Check arm64-v8a LOAD alignment (must be 0x4000 = 16KB) ---"
+readelf -l out/native/arm64-v8a/libshield.so | grep LOAD
+echo "--- Check x86_64 LOAD alignment (must be 0x4000 = 16KB) ---"
+readelf -l out/native/x86_64/libshield.so | grep LOAD
+​- name: Upload 4 ABI Artifact ZIP
+uses: actions/upload-artifact@v4
+with:
+name: apkshield-native-4abi
+path: out/native/
+retention-days: 30
