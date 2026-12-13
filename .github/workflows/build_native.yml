@@ -1,36 +1,15 @@
-name: Build APKShield Native Shield (4 ABI)
+name: Build APKShield Native Shield
 ​on:
 push:
 workflow_dispatch:
 ​jobs:
 build-4abi:
 runs-on: ubuntu-latest
-​steps:
+steps:
 - name: Checkout source
 uses: actions/checkout@v4
-​- name: Locate Android NDK
-id: ndk
-run: |
-NDK_DIR=$(ls -d /usr/local/lib/android/sdk/ndk/* 2>/dev/null | sort -V | tail -n 1)
-if [ -z "$NDK_DIR" ]; then
-echo "Android NDK tidak ditemukan!"
-exit 1
-fi
-TOOLCHAIN="$NDK_DIR/toolchains/llvm/prebuilt/linux-x86_64/bin"
-echo "NDK: $NDK_DIR"
-echo "TOOLCHAIN=$TOOLCHAIN" >> "$GITHUB_OUTPUT"
 ​- name: Compile libshield.so for 4 ABIs
-env:
-TOOLCHAIN: ${{ steps.ndk.outputs.TOOLCHAIN }}
-run: |
-set -e
-mkdir -p out/native/arm64-v8a out/native/armeabi-v7a out/native/x86_64 out/native/x86
-FLAGS="-std=c++17 -shared -fPIC -O2 -fvisibility=hidden -fno-exceptions -fno-rtti -ffunction-sections -fdata-sections -Wl,--gc-sections -s -llog"
-"$TOOLCHAIN/aarch64-linux-android21-clang++" shield_native.cpp $FLAGS -Wl,-z,max-page-size=16384 -o out/native/arm64-v8a/libshield.so
-"$TOOLCHAIN/armv7a-linux-androideabi21-clang++" shield_native.cpp $FLAGS -o out/native/armeabi-v7a/libshield.so
-"$TOOLCHAIN/x86_64-linux-android21-clang++" shield_native.cpp $FLAGS -Wl,-z,max-page-size=16384 -o out/native/x86_64/libshield.so
-"$TOOLCHAIN/i686-linux-android21-clang++" shield_native.cpp $FLAGS -o out/native/x86/libshield.so
-ls -lh out/native//.so
+run: set -e; NDK_DIR="{ANDROID_NDK_LATEST_HOME:-/usr/local/lib/android/sdk/ndk/(ls /usr/local/lib/android/sdk/ndk \vert{} sort -V \vert{} tail -n 1)}"; TOOLCHAIN="$NDK_DIR/toolchains/llvm/prebuilt/linux-x86_64/bin"; mkdir -p out/native/arm64-v8a out/native/armeabi-v7a out/native/x86_64 out/native/x86; FLAGS="-std=c++17 -shared -fPIC -O2 -fvisibility=hidden -fno-exceptions -fno-rtti -ffunction-sections -fdata-sections -Wl,--gc-sections -s -llog"; "$TOOLCHAIN/aarch64-linux-android21-clang++" shield_native.cpp $FLAGS -Wl,-z,max-page-size=16384 -o out/native/arm64-v8a/libshield.so; "$TOOLCHAIN/armv7a-linux-androideabi21-clang++" shield_native.cpp $FLAGS -o out/native/armeabi-v7a/libshield.so; "$TOOLCHAIN/x86_64-linux-android21-clang++" shield_native.cpp $FLAGS -Wl,-z,max-page-size=16384 -o out/native/x86_64/libshield.so; "$TOOLCHAIN/i686-linux-android21-clang++" shield_native.cpp $FLAGS -o out/native/x86/libshield.so; find out/native -type f -exec ls -lh {} +
 ​- name: Upload 4 ABI Artifact
 uses: actions/upload-artifact@v4
 with:
